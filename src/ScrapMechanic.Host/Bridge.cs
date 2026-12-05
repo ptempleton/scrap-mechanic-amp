@@ -11,12 +11,12 @@ public static class Bridge
         void Print(Reply reply) => output.WriteLine(JsonSerializer.Serialize(reply, ConfigJson.Options));
         string? feedError = null;
         // Game log lines and player markers. A failing log read is reported once and never affects game control.
-        void Feed(bool gameGone = false)
+        async Task Feed(bool gameGone = false)
         {
             if (feed is null) return;
             try
             {
-                foreach (var line in feed.Poll()) output.WriteLine(line);
+                foreach (var line in await feed.PollAsync()) output.WriteLine(line);
                 if (feedError is not null) { output.WriteLine("SM_GAMELOG_RESUMED"); feedError = null; }
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -34,7 +34,7 @@ public static class Bridge
         output.WriteLine(Waiting(started.Status) ? "SM_CRASH_RECOVERY_WAITING multiplayer_readiness=unverified" :
             "SM_PROCESS_RUNNING multiplayer_readiness=unverified");
         var lastStatus = started.Status;
-        Feed(gameGone: Waiting(started.Status));
+        await Feed(gameGone: Waiting(started.Status));
         await output.FlushAsync();
         var interval = pollInterval ?? TimeSpan.FromSeconds(2);
         var line = input.ReadLineAsync();
@@ -56,7 +56,7 @@ public static class Bridge
                 Print(response);
                 if (command == "stop" && response.Ok)
                 {
-                    Feed(gameGone: true);
+                    await Feed(gameGone: true);
                     await output.FlushAsync();
                     return 0;
                 }
@@ -74,7 +74,7 @@ public static class Bridge
                     return 4; // Control plane unhealthy. Game is left untouched.
                 }
                 var gone = Waiting(status.Status) || status.Status?.ProcessId is null;
-                Feed(gameGone: gone);
+                await Feed(gameGone: gone);
                 if (status.Status != lastStatus)
                 {
                     Print(status);

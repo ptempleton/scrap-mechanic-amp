@@ -215,11 +215,24 @@
   {
     "DisplayName": "Player names",
     "Category": "Scrap Mechanic",
-    "Description": "SteamID=Name pairs separated by commas, shown in AMP's user list. The game log only records Steam IDs; players not listed show as their Steam ID.",
+    "Description": "Optional SteamID=Name pairs separated by commas, shown in AMP's user list instead of the Steam profile name. The game log only records Steam IDs.",
     "FieldName": "PlayerNames",
     "InputType": "text",
     "ParamFieldName": "PlayerNames",
     "DefaultValue": "",
     "EnumValues": {}
+  },
+  {
+    "DisplayName": "Look up Steam names",
+    "Category": "Scrap Mechanic",
+    "Description": "When a player joins, fetch their Steam profile name from steamcommunity.com (waits up to 4 seconds; remembered until the next start). Off, or if Steam can't be reached: Player names or the Steam ID.",
+    "FieldName": "SteamNameLookup",
+    "InputType": "checkbox",
+    "ParamFieldName": "SteamNameLookup",
+    "DefaultValue": "true",
+    "EnumValues": {
+      "False": "false",
+      "True": "true"
+    }
   }
 ]

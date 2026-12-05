@@ -110,6 +110,38 @@ public sealed class GameLogFollower(string directory)
     }
 }
 
+// Steam display names. The game log only has Steam IDs; every public Steam profile has an XML page with the name
+// (https://steamcommunity.com/profiles/<id>?xml=1), no API key needed.
+public interface ISteamNames
+{
+    Task<string?> LookUpAsync(string steamId, CancellationToken cancellation);
+}
+
+public sealed class SteamCommunityNames(HttpClient http) : ISteamNames
+{
+    private static readonly Regex NameTag = new(@"<steamID>\s*(?:<!\[CDATA\[(.*?)\]\]>|([^<]*))\s*</steamID>",
+        RegexOptions.CultureInvariant | RegexOptions.Singleline, TimeSpan.FromMilliseconds(100));
+
+    public static SteamCommunityNames Create() => new(new HttpClient { Timeout = TimeSpan.FromSeconds(5) });
+
+    public async Task<string?> LookUpAsync(string steamId, CancellationToken cancellation)
+    {
+        if (steamId.Length is < 1 or > 20 || !steamId.All(char.IsAsciiDigit)) return null;
+        var xml = await http.GetStringAsync($"https://steamcommunity.com/profiles/{steamId}/?xml=1", cancellation);
+        return ParseName(xml);
+    }
+
+    public static string? ParseName(string xml)
+    {
+        var m = NameTag.Match(xml);
+        if (!m.Success) return null;
+        var raw = System.Net.WebUtility.HtmlDecode(m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value);
+        var name = new string(raw.Where(c => !char.IsControl(c)).ToArray()).Trim();
+        if (name.Length > 64) name = name[..64];
+        return name.Length == 0 ? null : name;
+    }
+}
+
 // Turns the game log into AMP console lines: shown log lines (minus hidden noise) and player join/leave markers that
 // Console.UserJoinRegex / Console.UserLeaveRegex match.
 public sealed class GameConsoleFeed
@@ -120,9 +152,15 @@ public sealed class GameConsoleFeed
     private readonly bool showLog;
     private readonly Regex? hide;
     private readonly IReadOnlyDictionary<string, string> names;
+    private readonly ISteamNames? steam;
+    private readonly TimeSpan lookupWait;
+    private readonly Dictionary<string, string> steamNames = new(StringComparer.Ordinal);
+    // The name each online player joined under: their leave uses the same one, so AMP matches the two.
+    private readonly Dictionary<string, string> joinedAs = new(StringComparer.Ordinal);
     private readonly int backfillLines;
 
-    public GameConsoleFeed(GameLogFollower follower, bool showLog, string hideRegex, string playerNames, int backfillLines = 20)
+    public GameConsoleFeed(GameLogFollower follower, bool showLog, string hideRegex, string playerNames, int backfillLines = 20,
+        ISteamNames? steam = null, TimeSpan? lookupWait = null)
     {
         this.follower = follower;
         this.showLog = showLog;
@@ -130,18 +168,47 @@ public sealed class GameConsoleFeed
             : new Regex(hideRegex, RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(50));
         names = GameSettings.ParsePlayerNames(playerNames);
         this.backfillLines = backfillLines;
+        this.steam = steam;
+        this.lookupWait = lookupWait ?? TimeSpan.FromSeconds(4);
     }
 
     public static GameConsoleFeed For(GameSettings settings) =>
         new(new GameLogFollower(GameLogFollower.LogDirectoryFor(settings.GameExecutable)),
-            settings.ConsoleGameLog, settings.ConsoleLogHideRegex, settings.PlayerNames);
+            settings.ConsoleGameLog, settings.ConsoleLogHideRegex, settings.PlayerNames,
+            steam: settings.SteamNameLookup ? SteamCommunityNames.Create() : null);
 
     public IReadOnlyList<string> Online => players.Online;
 
-    public string NameOf(string steamId) => names.TryGetValue(steamId, out var name) ? name : steamId;
+    // Player names setting first, then a name already fetched from Steam, else the Steam ID.
+    public string NameOf(string steamId) =>
+        names.TryGetValue(steamId, out var name) ? name : steamNames.TryGetValue(steamId, out var s) ? s : steamId;
 
-    public string Marker(PlayerEvent e) =>
-        $"{(e.Change == PlayerChange.Joined ? "SM_PLAYER_JOINED" : "SM_PLAYER_LEFT")} userid={e.SteamId} username={NameOf(e.SteamId)}";
+    private async Task<string> ResolveAsync(string steamId)
+    {
+        if (names.ContainsKey(steamId) || steamNames.ContainsKey(steamId) || steam is null) return NameOf(steamId);
+        try
+        {
+            using var wait = new CancellationTokenSource(lookupWait);
+            var found = await steam.LookUpAsync(steamId, wait.Token);
+            if (found is not null) steamNames[steamId] = found;   // a failure is retried at the next join
+        }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or IOException) { }
+        return NameOf(steamId);
+    }
+
+    private async Task<string> MarkerAsync(PlayerEvent e)
+    {
+        if (e.Change == PlayerChange.Left) return Left(e.SteamId);
+        var name = await ResolveAsync(e.SteamId);
+        joinedAs[e.SteamId] = name;
+        return $"SM_PLAYER_JOINED userid={e.SteamId} username={name}";
+    }
+
+    private string Left(string steamId)
+    {
+        var name = joinedAs.Remove(steamId, out var n) ? n : NameOf(steamId);
+        return $"SM_PLAYER_LEFT userid={steamId} username={name}";
+    }
 
     private bool Shown(string line)
     {
@@ -151,16 +218,18 @@ public sealed class GameConsoleFeed
         catch (RegexMatchTimeoutException) { return true; }
     }
 
+    public IReadOnlyList<string> Poll() => PollAsync().GetAwaiter().GetResult();
+
     // Console lines for everything new in the log. The first file seen is read whole (to learn who is online right
     // now) but only its last few shown lines are printed; a later file (the game relaunched) is printed in full.
-    public IReadOnlyList<string> Poll()
+    public async Task<IReadOnlyList<string>> PollAsync()
     {
         var first = follower.CurrentFile is null;
         var lines = follower.Read(out var switched, first ? long.MaxValue : 4 * 1024 * 1024);
         var output = new List<string>();
         if (switched)
         {
-            output.AddRange(players.Clear().Select(Marker));
+            output.AddRange(ClearPlayers());
             output.Add($"SM_GAMELOG_FOLLOWING file={Path.GetFileName(follower.CurrentFile)}");
         }
         if (first && switched)
@@ -172,18 +241,19 @@ public sealed class GameConsoleFeed
                 if (Shown(line)) shown.Add(LogPrefix + line);
             }
             output.AddRange(shown.Skip(Math.Max(0, shown.Count - backfillLines)));
-            output.AddRange(players.Online.Select(id => Marker(new PlayerEvent(PlayerChange.Joined, id))));
+            foreach (var id in players.Online.ToList()) output.Add(await MarkerAsync(new PlayerEvent(PlayerChange.Joined, id)));
             return output;
         }
         foreach (var line in lines)
         {
             if (Shown(line)) output.Add(LogPrefix + line);
             var e = players.Feed(line);
-            if (e is not null) output.Add(Marker(e));
+            if (e is not null) output.Add(await MarkerAsync(e));
         }
         return output;
     }
 
     // The game is gone (exited, crashed or waiting for crash recovery): everyone leaves.
-    public IReadOnlyList<string> ClearPlayers() => players.Clear().Select(Marker).ToList();
+    public IReadOnlyList<string> ClearPlayers() => players.Clear().Select(e => Left(e.SteamId)).ToList();
 }
+

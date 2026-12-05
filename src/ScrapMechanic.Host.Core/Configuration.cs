@@ -29,8 +29,10 @@ public sealed record GameSettings
     // connections become SM_PLAYER_JOINED / SM_PLAYER_LEFT for AMP's user list.
     public bool ConsoleGameLog { get; init; } = true;
     public string ConsoleLogHideRegex { get; init; } = DefaultHideRegex;
-    // "76561198000000000=Name, 76561198000000001=Other"; players not listed show as their Steam ID.
+    // "76561198000000000=Name, 76561198000000001=Other": overrides; others get their Steam profile name when
+    // SteamNameLookup is on, else (or if Steam can't be reached) their Steam ID.
     public string PlayerNames { get; init; } = "";
+    public bool SteamNameLookup { get; init; } = true;
 
     public const string DefaultHideRegex =
         @"Skip sending unreliable network data|load player dummy|event=(junction_trace|ramp_trace|link_move|link_idle|pump_idle|cell_acquire|cell_release|wait_cell|heartbeat|off_heartbeat|bridge|junction_enter|station_list|station_dir|ramp_fillers|ramp_filler_orphan_removed|ramp_limit|ramp_chain|vault_item)\b";

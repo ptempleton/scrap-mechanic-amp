@@ -171,6 +171,50 @@ internal static class GameConsoleTests
             }
         });
 
+        Sync("steam names: parsed from the profile XML (CDATA or plain), cleaned, and absent when missing", () =>
+        {
+            var xml = "<?xml version=\"1.0\"?><profile><steamID64>76561198049791162</steamID64><steamID><![CDATA[Syznow]]></steamID>"
+                + "<onlineState>online</onlineState></profile>";
+            Check(SteamCommunityNames.ParseName(xml) == "Syznow");
+            Check(SteamCommunityNames.ParseName("<profile><steamID>Dead &amp; Duck</steamID></profile>") == "Dead & Duck");
+            Check(SteamCommunityNames.ParseName("<profile><steamID><![CDATA[ \u0007 ]]></steamID></profile>") is null);
+            Check(SteamCommunityNames.ParseName("<response><error>The specified profile could not be found.</error></response>") is null);
+            Check(SteamCommunityNames.ParseName($"<steamID>{new string('x', 80)}</steamID>")!.Length == 64);
+        });
+
+        test("steam names: a join waits for the name, the leave uses the same one, overrides win, failures fall back", async () =>
+        {
+            using var logs = new TempLogs();
+            logs.Write("game-20261204-142536.log", "start");
+            var steam = new FakeSteam { [A] = "Dead Duck" };
+            var feed = new GameConsoleFeed(new GameLogFollower(logs.Dir), false, "", $"{B}=Syz (override)", steam: steam);
+            await feed.PollAsync();
+            logs.Write("game-20261204-142536.log", [.. Join(A), .. Join(B, "2")]);
+            var out1 = await feed.PollAsync();
+            Check(out1.SequenceEqual(new[] { $"SM_PLAYER_JOINED userid={A} username=Dead Duck", $"SM_PLAYER_JOINED userid={B} username=Syz (override)" }),
+                string.Join("|", out1));
+            Check(steam.Asked.SequenceEqual(new[] { A }), "the override is not looked up");
+            steam[A] = "Renamed";                                        // renamed on Steam mid-session
+            logs.Write("game-20261204-142536.log", Leave(A));
+            Check((await feed.PollAsync()).Single() == $"SM_PLAYER_LEFT userid={A} username=Dead Duck", "leave matches the join");
+            logs.Write("game-20261204-142536.log", Join(A));
+            Check((await feed.PollAsync()).Single() == $"SM_PLAYER_JOINED userid={A} username=Dead Duck", "remembered: asked once");
+            Check(steam.Asked.Count == 1);
+            // Steam down or slow: the Steam ID, and asked again at the next join
+            var down = new FakeSteam { Fail = true };
+            var feed2 = new GameConsoleFeed(new GameLogFollower(logs.Dir), false, "", "", steam: down, lookupWait: TimeSpan.FromMilliseconds(50));
+            await feed2.PollAsync();
+            logs.Write("game-20261204-142536.log", Leave(A));
+            await feed2.PollAsync();
+            logs.Write("game-20261204-142536.log", Join(A));
+            Check((await feed2.PollAsync()).Single() == $"SM_PLAYER_JOINED userid={A} username={A}");
+            var slow = new FakeSteam { Hang = true, [A] = "never" };
+            var feed3 = new GameConsoleFeed(new GameLogFollower(logs.Dir), false, "", "", steam: slow, lookupWait: TimeSpan.FromMilliseconds(50));
+            var t0 = DateTime.UtcNow;
+            var out3 = await feed3.PollAsync();                          // attaches mid-game: A is online
+            Check(out3.Last() == $"SM_PLAYER_JOINED userid={A} username={A}" && DateTime.UtcNow - t0 < TimeSpan.FromSeconds(3), string.Join("|", out3));
+        });
+
         test("bridge: prints the game log and markers, and clears players when the game exits", async () =>
         {
             using var logs = new TempLogs();
@@ -210,6 +254,19 @@ internal static class GameConsoleTests
             var text = output.ToString();
             Check(code == 5 && Regex.Matches(text, "SM_GAMELOG_UNAVAILABLE").Count == 1 && text.Contains("SM_PROCESS_RUNNING"), text);
         });
+    }
+
+    private sealed class FakeSteam : Dictionary<string, string>, ISteamNames
+    {
+        public bool Fail, Hang;
+        public readonly List<string> Asked = [];
+        public async Task<string?> LookUpAsync(string steamId, CancellationToken cancellation)
+        {
+            Asked.Add(steamId);
+            if (Hang) await Task.Delay(Timeout.Infinite, cancellation);
+            if (Fail) throw new HttpRequestException("offline");
+            return TryGetValue(steamId, out var n) ? n : null;
+        }
     }
 
     private static void Throws(Action action)

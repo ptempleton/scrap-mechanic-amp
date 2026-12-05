@@ -24,16 +24,21 @@ follows the game's own log and feeds AMP from it.
   from `-> Connected` until a change away from `Connected`.
 - When the game exits, is stopped, or crash recovery is waiting, everyone still
   listed leaves.
-- The game log records only Steam IDs. **Player names** maps them to names
-  (`76561198000000000=Name, 76561198000000001=Other`); unlisted players show as
-  their Steam ID.
+- The game log records only Steam IDs. With **Look up Steam names** on (the default),
+  the bridge fetches a joining player's profile name from
+  `https://steamcommunity.com/profiles/<SteamID>?xml=1` (no API key), waiting at most
+  4 seconds before printing the join, and remembers it until the next start. A leave
+  always uses the name its join used, so AMP matches the two. **Player names**
+  (`76561198000000000=Name, 76561198000000001=Other`) overrides the Steam name; if
+  Steam can't be reached the Steam ID is shown and the lookup is retried at the
+  next join.
 - Turning **Show the game log in the console** off hides the log lines but keeps
   player tracking.
 - A log that cannot be read is reported once (`SM_GAMELOG_UNAVAILABLE reason=...`)
   and never affects starting, stopping or crash recovery.
 
 The bridge reads `host-settings.json` from the folder holding `client.json` only for
-these three settings. If that file is missing or invalid, the bridge runs as before
+these four settings. If that file is missing or invalid, the bridge runs as before
 and prints `SM_GAMELOG_UNAVAILABLE`.
 
 ## Upgrading from review.5
@@ -50,7 +55,7 @@ Follow the four-file binary update in [INSTALL.md](../INSTALL.md#removal-and-upd
    Console.UserLeaveRegex=^SM_PLAYER_LEFT userid=(?<userid>\d+) username=(?<username>.+)$
    ```
    Edit only these two lines; keep the rest of the instance file.
-3. `host-settings.json` needs no edit: the three new settings have defaults. They
+3. `host-settings.json` needs no edit: the four new settings have defaults. They
    appear in AMP's Scrap Mechanic settings once the new config manifest is in place.
 4. Rollback: the previous review.5 binaries accept the new `host-settings.json` only
-   if the three new fields are removed from it (its reader rejects unknown fields).
+   if the four new fields are removed from it (its reader rejects unknown fields).

@@ -36,8 +36,8 @@ App.SupportsUniversalSleep=False
 App.ApplicationReadyMode=RegexMatch
 App.MonitorChildProcessName=
 Console.AppReadyRegex=^SM_PROCESS_RUNNING multiplayer_readiness=unverified$
-Console.UserJoinRegex=
-Console.UserLeaveRegex=
+Console.UserJoinRegex=^SM_PLAYER_JOINED userid=(?<userid>\d+) username=(?<username>.+)$
+Console.UserLeaveRegex=^SM_PLAYER_LEFT userid=(?<userid>\d+) username=(?<username>.+)$
 Console.UserChatRegex=
 Limits.SleepMode=False
 Limits.SleepOnStart=False

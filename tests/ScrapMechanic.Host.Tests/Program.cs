@@ -388,6 +388,7 @@ Sync("structured logger tolerates a failed disk write", () =>
 
 CrashRecoveryTests.Register(Test);
 LaunchRecoveryTests.Register(Test);
+GameConsoleTests.Register(Test);
 
 var failures = 0;
 foreach (var (name, run) in tests)

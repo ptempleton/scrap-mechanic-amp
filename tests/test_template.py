@@ -22,7 +22,20 @@ class TemplateTests(unittest.TestCase):
         self.temp.cleanup()
 
     def test_template(self):
-        self.assertEqual(validator.validate(self.root), (44, 18))
+        self.assertEqual(validator.validate(self.root), (44, 21))
+
+    def test_player_markers_match_join_leave_regex(self):
+        import re
+        kvp = dict(l.split('=', 1) for l in (self.root / 'amp/scrapmechanic.kvp').read_text().splitlines() if l and not l.startswith('#'))
+        # AMP (.NET) names groups (?<name>); Python needs (?P<name>).
+        join_re, leave_re = (kvp[k].replace('(?<', '(?P<') for k in ('Console.UserJoinRegex', 'Console.UserLeaveRegex'))
+        join = re.fullmatch(join_re, 'SM_PLAYER_JOINED userid=76561198049791162 username=syznow')
+        self.assertEqual((join['userid'], join['username']), ('76561198049791162', 'syznow'))
+        left = re.fullmatch(leave_re, 'SM_PLAYER_LEFT userid=76561198049791162 username=76561198049791162')
+        self.assertEqual(left['userid'], '76561198049791162')
+        for line in ['SMLOG 14:26:03 [Network] \tState: Finding Route -> Connected', 'SM_PROCESS_RUNNING multiplayer_readiness=unverified']:
+            self.assertIsNone(re.fullmatch(join_re, line))
+            self.assertIsNone(re.fullmatch(leave_re, line))
 
     def test_invented_key_rejected(self):
         path = self.root / 'amp/scrapmechanic.kvp'

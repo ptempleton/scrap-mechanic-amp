@@ -1,0 +1,56 @@
+# Game log in the AMP console and player tracking
+
+Available from **0.1.0-review.6**. On by default.
+
+Scrap Mechanic writes nothing to standard output, so before this AMP's console only
+showed helper status lines and AMP's user list was always empty. The bridge now
+follows the game's own log and feeds AMP from it.
+
+## What it does
+
+- The bridge follows the newest `game-*.log` in the game's `Logs` folder (the folder
+  beside `Release`, found from **Scrap Mechanic executable**). It switches to the new
+  file whenever the game starts again, including after crash recovery.
+- New log lines are printed with the prefix `SMLOG `. Lines matching **Hide console
+  log lines matching** are left out. The default hides network budget warnings and
+  routine traces from the Monorail, Persistent Chunk Loader and Pipe Fed Producers
+  mods; on the live server that leaves about 25 lines a minute.
+- When the bridge attaches to a game that is already running, it reads the whole
+  current log to learn who is online but prints only its last 20 shown lines.
+- Player connections become `SM_PLAYER_JOINED userid=<SteamID> username=<name>` and
+  `SM_PLAYER_LEFT ...`, which `Console.UserJoinRegex` / `Console.UserLeaveRegex`
+  match. The game logs each connection change as two lines (`Connection handle: H,
+  user: STEAMID`, then `State: A -> B`); the bridge pairs them. A player is online
+  from `-> Connected` until a change away from `Connected`.
+- When the game exits, is stopped, or crash recovery is waiting, everyone still
+  listed leaves.
+- The game log records only Steam IDs. **Player names** maps them to names
+  (`76561198000000000=Name, 76561198000000001=Other`); unlisted players show as
+  their Steam ID.
+- Turning **Show the game log in the console** off hides the log lines but keeps
+  player tracking.
+- A log that cannot be read is reported once (`SM_GAMELOG_UNAVAILABLE reason=...`)
+  and never affects starting, stopping or crash recovery.
+
+The bridge reads `host-settings.json` from the folder holding `client.json` only for
+these three settings. If that file is missing or invalid, the bridge runs as before
+and prints `SM_GAMELOG_UNAVAILABLE`.
+
+## Upgrading from review.5
+
+Follow the four-file binary update in [INSTALL.md](../INSTALL.md#removal-and-updates)
+(both binary directories), plus:
+
+1. Replace `<instance>\configmanifest.json` with the release's
+   `amp\scrapmechanicconfig.json`, and put the same file into ADS's
+   `Plugins\ADSModule\DeploymentTemplates\LOCAL-ScrapMechanic-main` for new instances.
+2. In the instance's `GenericModule.kvp` (and the template's `scrapmechanic.kvp`), set:
+   ```
+   Console.UserJoinRegex=^SM_PLAYER_JOINED userid=(?<userid>\d+) username=(?<username>.+)$
+   Console.UserLeaveRegex=^SM_PLAYER_LEFT userid=(?<userid>\d+) username=(?<username>.+)$
+   ```
+   Edit only these two lines; keep the rest of the instance file.
+3. `host-settings.json` needs no edit: the three new settings have defaults. They
+   appear in AMP's Scrap Mechanic settings once the new config manifest is in place.
+4. Rollback: the previous review.5 binaries accept the new `host-settings.json` only
+   if the three new fields are removed from it (its reader rejects unknown fields).

@@ -25,6 +25,29 @@ public sealed record GameSettings
     // (by operator Start/Stop/Restart/backup, or unattended crash recovery). 0 = acknowledgement only.
     public int LaunchUnresolvedClearSeconds { get; init; } = 600;
     public int LaunchTimeoutMaxAttempts { get; init; } = 3;
+    // The bridge follows the game's newest Logs\game-*.log: shown lines go to the AMP console, and player
+    // connections become SM_PLAYER_JOINED / SM_PLAYER_LEFT for AMP's user list.
+    public bool ConsoleGameLog { get; init; } = true;
+    public string ConsoleLogHideRegex { get; init; } = DefaultHideRegex;
+    // "76561198000000000=Name, 76561198000000001=Other"; players not listed show as their Steam ID.
+    public string PlayerNames { get; init; } = "";
+
+    public const string DefaultHideRegex =
+        @"Skip sending unreliable network data|load player dummy|event=(junction_trace|ramp_trace|link_move|link_idle|pump_idle|cell_acquire|cell_release|wait_cell|heartbeat|off_heartbeat|bridge|junction_enter|station_list|station_dir|ramp_fillers|ramp_filler_orphan_removed|ramp_limit|ramp_chain|vault_item)\b";
+
+    public static IReadOnlyDictionary<string, string> ParsePlayerNames(string text)
+    {
+        var map = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var entry in text.Split([',', ';', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var parts = entry.Split('=', 2, StringSplitOptions.TrimEntries);
+            if (parts.Length != 2 || parts[0].Length is < 1 or > 20 || !parts[0].All(char.IsAsciiDigit) || parts[1].Length is < 1 or > 64
+                || parts[1].Any(char.IsControl))
+                throw new InvalidDataException($"PlayerNames entry '{entry}' must be SteamID=Name.");
+            map[parts[0]] = parts[1];
+        }
+        return map;
+    }
 
     public void Validate()
     {
@@ -56,6 +79,11 @@ public sealed record GameSettings
                 throw new InvalidDataException("LaunchUnresolvedClearSeconds must be 0 or more than StartupTimeoutSeconds.");
         }
         Range(LaunchTimeoutMaxAttempts, 1, 10, nameof(LaunchTimeoutMaxAttempts));
+        if (ConsoleLogHideRegex.Length > 1024) throw new InvalidDataException("ConsoleLogHideRegex exceeds 1024 characters.");
+        try { _ = new System.Text.RegularExpressions.Regex(ConsoleLogHideRegex); }
+        catch (ArgumentException ex) { throw new InvalidDataException("ConsoleLogHideRegex is not a valid regex: " + ex.Message); }
+        if (PlayerNames.Length > 4096) throw new InvalidDataException("PlayerNames exceeds 4096 characters.");
+        ParsePlayerNames(PlayerNames);
     }
 
     private static void Range(int value, int min, int max, string name)

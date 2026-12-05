@@ -188,5 +188,38 @@
     "ParamFieldName": "LaunchTimeoutMaxAttempts",
     "DefaultValue": "3",
     "EnumValues": {}
+  },
+  {
+    "DisplayName": "Show the game log in the console",
+    "Category": "Scrap Mechanic",
+    "Description": "Follow the game's newest Logs\\game-*.log and print its lines (prefixed SMLOG) in this console. Player joins and leaves are tracked either way. Takes effect at the next start.",
+    "FieldName": "ConsoleGameLog",
+    "InputType": "checkbox",
+    "ParamFieldName": "ConsoleGameLog",
+    "DefaultValue": "true",
+    "EnumValues": {
+      "False": "false",
+      "True": "true"
+    }
+  },
+  {
+    "DisplayName": "Hide console log lines matching",
+    "Category": "Scrap Mechanic",
+    "Description": "Regular expression (up to 1024 characters); matching game log lines are not printed. Empty shows everything. The default hides network budget warnings and chatty mod traces.",
+    "FieldName": "ConsoleLogHideRegex",
+    "InputType": "text",
+    "ParamFieldName": "ConsoleLogHideRegex",
+    "DefaultValue": "Skip sending unreliable network data|load player dummy|event=(junction_trace|ramp_trace|link_move|link_idle|pump_idle|cell_acquire|cell_release|wait_cell|heartbeat|off_heartbeat|bridge|junction_enter|station_list|station_dir|ramp_fillers|ramp_filler_orphan_removed|ramp_limit|ramp_chain|vault_item)\\b",
+    "EnumValues": {}
+  },
+  {
+    "DisplayName": "Player names",
+    "Category": "Scrap Mechanic",
+    "Description": "SteamID=Name pairs separated by commas, shown in AMP's user list. The game log only records Steam IDs; players not listed show as their Steam ID.",
+    "FieldName": "PlayerNames",
+    "InputType": "text",
+    "ParamFieldName": "PlayerNames",
+    "DefaultValue": "",
+    "EnumValues": {}
   }
 ]

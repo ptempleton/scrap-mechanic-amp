@@ -69,10 +69,28 @@ public static class Program
         var client = ConfigJson.Read<ClientConfiguration>(configPath);
         client.Validate();
         if (args[0] == "bridge" && !confirm)
-            return await Bridge.RunAsync(command => PipeTransport.SendAsync(client, command), Console.In, Console.Out);
+            return await Bridge.RunAsync(command => PipeTransport.SendAsync(client, command), Console.In, Console.Out,
+                feed: ConsoleFeed(Path.Combine(Path.GetDirectoryName(configPath)!, "host-settings.json")));
         var reply = await PipeTransport.SendAsync(client, args[0] + (confirm ? " CONFIRM" : ""));
         Console.WriteLine(JsonSerializer.Serialize(reply, ConfigJson.Options));
         return reply.Ok ? 0 : 2;
+    }
+
+    // The bridge reads AMP's host-settings.json (next to client.json) only for the console feed; the agent still owns
+    // every game setting. Without it the bridge runs exactly as before.
+    private static GameConsoleFeed? ConsoleFeed(string settingsPath)
+    {
+        try
+        {
+            var settings = ConfigJson.Read<GameSettings>(settingsPath);
+            settings.Validate();
+            return GameConsoleFeed.For(settings); // player tracking runs even when the log itself is hidden
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"SM_GAMELOG_UNAVAILABLE reason={ex.Message}");
+            return null;
+        }
     }
 
     private static async Task Monitor(HostController controller, CancellationToken cancellation)

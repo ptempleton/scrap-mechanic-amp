@@ -1,6 +1,7 @@
 # Game log in the AMP console and player tracking
 
-Available from **0.1.0-review.6**. On by default.
+Available from **0.1.0-review.6**. On by default. Steam name lookup was added in
+**0.1.0-review.7**.
 
 Scrap Mechanic writes nothing to standard output, so before this AMP's console only
 showed helper status lines and AMP's user list was always empty. The bridge now
@@ -40,6 +41,17 @@ follows the game's own log and feeds AMP from it.
 The bridge reads `host-settings.json` from the folder holding `client.json` only for
 these four settings. If that file is missing or invalid, the bridge runs as before
 and prints `SM_GAMELOG_UNAVAILABLE`.
+
+## Upgrading from review.6
+
+1. Stop the instance and do the four-file binary update in
+   [INSTALL.md](../INSTALL.md#removal-and-updates) (both binary directories) first.
+2. Then replace `<instance>\configmanifest.json` (and the ADS template copy) with the
+   release's `amp\scrapmechanicconfig.json`. **Look up Steam names** then appears in
+   AMP's settings, on by default. The `.kvp` regex lines are unchanged.
+3. Order matters: review.6 binaries reject the new `SteamNameLookup` field, so don't put
+   the new manifest in front of the old binaries. To roll back, remove that field from
+   `host-settings.json` before starting review.6.
 
 ## Upgrading from review.5
 

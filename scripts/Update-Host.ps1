@@ -179,7 +179,13 @@ try {
         [IO.File]::WriteAllText($updatesFile, $updatesJson, (New-Object Text.UTF8Encoding($false)))
     } elseif (Test-Path -LiteralPath $kvpPath) {
         Step 'Installing the AMP Update button stages'
-        $compact = ($updatesJson | ConvertFrom-Json | ConvertTo-Json -Depth 10 -Compress)
+        # Windows PowerShell 5.1 passes a parsed JSON array down the pipeline as one object, and ConvertTo-Json then
+        # writes {"value":[...],"Count":2}; AMP cannot read that, logs "Unable to parse value for UpdateSources" and
+        # resets it to [] (live SFF2 2026-12-06: "current module doesn't support updating"). No round trip: the file's own
+        # text on one line (it has no line breaks inside strings), checked to parse.
+        $compact = (($updatesJson -split "`r?`n") | ForEach-Object { $_.Trim() }) -join ''
+        $null = $compact | ConvertFrom-Json
+        if (-not $compact.StartsWith('[')) { throw "Update stages are not a JSON list: $($compact.Substring(0, [Math]::Min(80, $compact.Length)))" }
         $kvp = Get-Content -LiteralPath $kvpPath
         $kvp = if ($kvp -match '^App\.UpdateSources=') { $kvp -replace '^App\.UpdateSources=.*$', ('App.UpdateSources=' + $compact.Replace('$', '$$')) } else { $kvp + ('App.UpdateSources=' + $compact) }
         [IO.File]::WriteAllLines($kvpPath, [string[]]$kvp, (New-Object Text.UTF8Encoding($false)))

@@ -6,7 +6,7 @@ namespace ScrapMechanic.Host;
 public static class Bridge
 {
     public static async Task<int> RunAsync(Func<string, Task<Reply>> send, TextReader input, TextWriter output, TimeSpan? pollInterval = null,
-        GameConsoleFeed? feed = null)
+        GameConsoleFeed? feed = null, TimeSpan? updateWaitStep = null)
     {
         void Print(Reply reply) => output.WriteLine(JsonSerializer.Serialize(reply, ConfigJson.Options));
         string? feedError = null;
@@ -26,6 +26,7 @@ public static class Bridge
             }
             if (gameGone) foreach (var line in feed.ClearPlayers()) output.WriteLine(line);
         }
+        await SelfUpdate(send, output, updateWaitStep ?? TimeSpan.FromSeconds(2));
         var started = await send("start");
         Print(started);
         static bool Waiting(HostStatus? status) => status?.State is "RecoveryWaiting" or "Recovering" or "LaunchRetryWaiting";
@@ -94,5 +95,38 @@ public static class Bridge
                 }
             }
         }
+    }
+
+    // Before each start: AMP's Update button may have put a newer helper in this folder. The agent copies it and
+    // restarts; wait for the old agent to go (up to ~20 s) and the new one to answer (up to ~90 s). An older agent
+    // without the command, or a refusal, never blocks the start.
+    private static async Task SelfUpdate(Func<string, Task<Reply>> send, TextWriter output, TimeSpan step)
+    {
+        Reply reply;
+        try { reply = await send("self-update"); }
+        catch (Exception ex) { output.WriteLine($"SM_HELPER_UPDATE_SKIPPED reason={ex.Message}"); return; }
+        if (!reply.Ok)
+        {
+            output.WriteLine(reply.Message.StartsWith("Unknown command", StringComparison.Ordinal)
+                ? "SM_HELPER_UPDATE_UNSUPPORTED agent_is_older_than_review.9 run=scripts/Update-Host.ps1"
+                : $"SM_HELPER_UPDATE_SKIPPED reason={reply.Message}");
+            return;
+        }
+        if (!reply.Message.StartsWith("Updating", StringComparison.Ordinal)) return;
+        output.WriteLine("SM_HELPER_UPDATING agent_restarting=true");
+        await output.FlushAsync();
+        var gone = false;
+        for (var i = 0; i < 10 && !gone; i++)
+        {
+            await Task.Delay(step);
+            try { await send("status"); } catch { gone = true; }
+        }
+        for (var i = 0; i < 45; i++)
+        {
+            try { var s = await send("status"); if (s.Ok) { output.WriteLine("SM_HELPER_UPDATED agent_online=true"); return; } }
+            catch { }
+            await Task.Delay(step);
+        }
+        output.WriteLine("SM_HELPER_UPDATE_AGENT_MISSING see_agent_log");
     }
 }

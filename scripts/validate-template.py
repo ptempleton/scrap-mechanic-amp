@@ -43,7 +43,17 @@ def validate(root=ROOT):
     ready = kvp['Console.AppReadyRegex']
     assert re.fullmatch(ready, 'SM_PROCESS_RUNNING multiplayer_readiness=unverified')
     assert not re.fullmatch(ready, 'agent started')
-    assert json.loads((root / 'amp/scrapmechanicupdates.json').read_text()) == []
+    # Update button (review.9): helper binaries into the app folder, then the settings manifest; keys as in
+    # CubeCoders AMPTemplates sa-mpupdates.json / ut99updates.json (checked 2026-12-05). Only this repo's releases.
+    updates = json.loads((root / 'amp/scrapmechanicupdates.json').read_text())
+    stage_keys = {'UpdateStageName', 'UpdateSourcePlatform', 'UpdateSource', 'UpdateSourceData', 'UpdateSourceArgs',
+                  'UpdateSourceTarget', 'UnzipUpdateSource', 'OverwriteExistingFiles', 'DeleteAfterExtract', 'SkipOnFailure'}
+    assert [u['UpdateSourceTarget'] for u in updates] == ['{{$FullBaseDir}}', '{{$FullInstanceDir}}']
+    for u in updates:
+        assert set(u) <= stage_keys, 'Unverified update stage key'
+        assert u['UpdateSource'] == 'FetchURL' and u['SkipOnFailure'] is False
+        assert u['UpdateSourceData'].startswith('https://github.com/ptempleton/scrap-mechanic-amp/releases/latest/download/')
+    assert updates[1]['UpdateSourceArgs'] == 'configmanifest.json'
     assert json.loads((root / 'amp/scrapmechanicports.json').read_text()) == []
     assert int(kvp['App.ExitTimeout']) > seed['ShutdownTimeoutSeconds'] + seed['StoppedSettleSeconds']
     for name in ['agent', 'client']:

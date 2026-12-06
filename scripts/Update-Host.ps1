@@ -127,6 +127,10 @@ if (Get-Process -Name ScrapMechanic -ErrorAction SilentlyContinue) { throw 'Scra
 Step "Stopping agent task $taskName"
 Stop-ScheduledTask -TaskName $taskName
 Wait-Until { (Get-ScheduledTask -TaskName $taskName).State -ne 'Running' } 120 'the agent task to stop'
+# An agent that updated itself (review.9+) may be running outside the task if Task Scheduler refused to restart it.
+$agentProcesses = Get-CimInstance Win32_Process | Where-Object {
+    $_.CommandLine -and $_.CommandLine -like "*$agentBin*" -and $_.CommandLine -match '\sagent\s' }
+foreach ($p in $agentProcesses) { Write-Host "    stopping agent process $($p.ProcessId) (outside the task)"; Stop-Process -Id $p.ProcessId -Force }
 # Files still open (a bridge or agent that has not exited) would make the copy fail half way.
 Wait-Until {
     foreach ($d in $agentBin, $appRoot) { $f = [IO.File]::Open((Join-Path $d 'ScrapMechanic.Host.dll'), 'Open', 'ReadWrite', 'None'); $f.Close() }
@@ -146,6 +150,16 @@ function Save-File([string]$live, [string]$sub) {
 }
 foreach ($n in $binaryNames) { Save-File (Join-Path $agentBin $n) 'bin'; Save-File (Join-Path $appRoot $n) 'instance-scrapmechanic' }
 Save-File (Join-Path $instancePath 'configmanifest.json') 'instance'
+# AMP's Update button stages (review.9+) live in the instance's GenericModule.kvp App.UpdateSources, either inline
+# or as @IncludeJson[file] next to it.
+$kvpPath = Join-Path $instancePath 'GenericModule.kvp'
+$updatesJson = Get-Content -LiteralPath (Join-Path $releaseRoot 'amp\scrapmechanicupdates.json') -Raw
+$updatesFile = $null
+if (Test-Path -LiteralPath $kvpPath) {
+    Save-File $kvpPath 'instance'
+    $line = (Get-Content -LiteralPath $kvpPath) | Where-Object { $_ -like 'App.UpdateSources=*' } | Select-Object -First 1
+    if ($line -match '^App\.UpdateSources=@IncludeJson\[(.+)\]$') { $updatesFile = Join-Path $instancePath $Matches[1]; Save-File $updatesFile 'instance' }
+}
 if ($templateDir) { Get-ChildItem -LiteralPath $templateDir -File | ForEach-Object { Save-File $_.FullName 'template' } }
 
 $replaced = $false
@@ -160,6 +174,16 @@ try {
     Step 'Installing the new AMP settings manifest'
     Copy-Item -LiteralPath (Join-Path $releaseRoot 'amp\scrapmechanicconfig.json') -Destination (Join-Path $instancePath 'configmanifest.json') -Force
     if ($templateDir) { Get-ChildItem -LiteralPath (Join-Path $releaseRoot 'amp') -File | Copy-Item -Destination $templateDir -Force }
+    if ($updatesFile) {
+        Step 'Installing the AMP Update button stages'
+        [IO.File]::WriteAllText($updatesFile, $updatesJson, (New-Object Text.UTF8Encoding($false)))
+    } elseif (Test-Path -LiteralPath $kvpPath) {
+        Step 'Installing the AMP Update button stages'
+        $compact = ($updatesJson | ConvertFrom-Json | ConvertTo-Json -Depth 10 -Compress)
+        $kvp = Get-Content -LiteralPath $kvpPath
+        $kvp = if ($kvp -match '^App\.UpdateSources=') { $kvp -replace '^App\.UpdateSources=.*$', ('App.UpdateSources=' + $compact.Replace('$', '$$')) } else { $kvp + ('App.UpdateSources=' + $compact) }
+        [IO.File]::WriteAllLines($kvpPath, [string[]]$kvp, (New-Object Text.UTF8Encoding($false)))
+    }
 
     Set-Content -LiteralPath $versionFile -Value $manifest.version -Encoding ascii
     Step 'Starting the agent task'

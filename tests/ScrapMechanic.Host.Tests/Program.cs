@@ -344,20 +344,20 @@ Test("bridge ready marker means process only; successful stop exits", async () =
     var output = new StringWriter();
     var commands = new List<string>();
     var code = await Bridge.RunAsync(c => { commands.Add(c); return Task.FromResult(new Reply(true, "ok", new(c == "stop" ? "Stopped" : "Running", c == "stop" ? null : 12, 1))); }, new StringReader("status\nstop\n"), output);
-    Check(code == 0 && commands.SequenceEqual(new[] { "start", "status", "stop" }));
+    Check(code == 0 && commands.SequenceEqual(new[] { "self-update", "start", "status", "stop" }));
     Check(output.ToString().Contains("SM_PROCESS_RUNNING multiplayer_readiness=unverified"));
 });
 Test("bridge failed stop does not exit successfully or issue kill", async () =>
 {
     var calls = new List<string>();
     var code = await Bridge.RunAsync(c => { calls.Add(c); return Task.FromResult(new Reply(c != "stop", "result", new("Running", 1, 1))); }, new StringReader("stop\n"), new StringWriter());
-    Check(code != 0 && calls.SequenceEqual(new[] { "start", "stop" }));
+    Check(code != 0 && calls.SequenceEqual(new[] { "self-update", "start", "stop" }));
 });
 Test("bridge EOF leaves the game untouched", async () =>
 {
     var calls = new List<string>();
     var code = await Bridge.RunAsync(c => { calls.Add(c); return Task.FromResult(new Reply(true, "ok", new("Running", 1, 1))); }, new StringReader(""), new StringWriter());
-    Check(code == 3 && calls.SequenceEqual(new[] { "start" }));
+    Check(code == 3 && calls.SequenceEqual(new[] { "self-update", "start" }));
 });
 Test("bridge detects unexpected exit without requesting a relaunch", async () =>
 {
@@ -368,7 +368,7 @@ Test("bridge detects unexpected exit without requesting a relaunch", async () =>
         calls.Add(c);
         return Task.FromResult(new Reply(true, "observed", new(c == "start" ? "Running" : "Faulted", c == "start" ? 1 : null, 1)));
     }, new PendingReader(), output, TimeSpan.FromMilliseconds(1));
-    Check(code == 5 && calls.SequenceEqual(new[] { "start", "status" }));
+    Check(code == 5 && calls.SequenceEqual(new[] { "self-update", "start", "status" }));
     Check(output.ToString().Contains("SM_PROCESS_EXITED"));
 });
 Test("bridge refuses readiness marker after failed startup", async () =>

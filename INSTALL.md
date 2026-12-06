@@ -285,6 +285,8 @@ then replace both binary directories with the same build. The installer refuses
 to overwrite an existing setup. Never end the agent task while its game is
 running: Windows task/process-tree behavior must not be used as a shutdown method.
 
+**AMP Update button (review.9 and later):** see [docs/UPDATES.md](docs/UPDATES.md).
+
 **One command (review.8 and later releases):** extract the new release ZIP, open an
 administrator PowerShell in the extracted folder on the host and run:
 

@@ -3,7 +3,7 @@ namespace ScrapMechanic.Host.Core;
 // Every state transition and backup is serialized, including periodic reconciliation.
 public sealed class HostController(IGamePlatform platform, IBackupStore backups, IEventSink log,
     ILaunchGuard launchGuard, Func<GameSettings> loadSettings, Func<bool> allowEmergencyTermination,
-    TimeProvider? clock = null, Func<DateTimeOffset>? bootTimeUtc = null)
+    TimeProvider? clock = null, Func<DateTimeOffset>? bootTimeUtc = null, Func<string?>? selfUpdate = null)
 {
     private readonly SemaphoreSlim gate = new(1, 1);
     private readonly TimeProvider time = clock ?? TimeProvider.System;
@@ -16,6 +16,8 @@ public sealed class HostController(IGamePlatform platform, IBackupStore backups,
     private bool stopRequested;
     private bool recoveryArmed;
     private bool recovering;
+    // Set once a self-update was applied: the agent restarts in a moment, so nothing may launch before that.
+    private bool restartingForUpdate;
     // StartMinimized: minimize the window until this time; after the first minimize only a short watch
     // remains (the game may re-show its window while it finishes loading).
     private DateTimeOffset? minimizeUntil;
@@ -37,6 +39,17 @@ public sealed class HostController(IGamePlatform platform, IBackupStore backups,
             switch (command)
             {
                 case "status": return new(true, "Process observation only; multiplayer readiness is unverified.", Status());
+                case "self-update":
+                    // Only while nothing runs or is pending: the agent restarts right after this reply.
+                    if (selfUpdate is null) return new(true, "Self-update is not available in this agent.", Status());
+                    if (restartingForUpdate) return new(true, "Updating: the agent is already restarting.", Status());
+                    if (managed is not null || launchGuard.Pending || launchGuard.Recovery.DueUtc is not null || recovering)
+                        return new(false, "The game is running or a launch/recovery is pending; the helper update waits for the next stopped start.", Status());
+                    var updated = selfUpdate();
+                    if (updated is null) return new(true, "Up to date.", Status());
+                    restartingForUpdate = true;
+                    log.Write("self_update_applied", updated);
+                    return new(true, "Updating: " + updated, Status());
                 case "start":
                     await Start();
                     return new(true, launchGuard.Recovery.DueUtc is null
@@ -76,7 +89,7 @@ public sealed class HostController(IGamePlatform platform, IBackupStore backups,
                     failure = null;
                     log.Write("launch_acknowledged", "Operator confirmed Steam has no pending launch dialog or download.");
                     return new(true, "Pending-launch interlock cleared.", Status());
-                default: throw new HostOperationException("Unknown command. Use start, stop, status, restart, backup, emergency-stop CONFIRM, or acknowledge-launch CONFIRM.");
+                default: throw new HostOperationException("Unknown command. Use start, stop, status, restart, backup, self-update, emergency-stop CONFIRM, or acknowledge-launch CONFIRM.");
             }
         }
         catch (Exception ex)
@@ -241,6 +254,7 @@ public sealed class HostController(IGamePlatform platform, IBackupStore backups,
     private async Task Start(GameSettings? recoverySettings = null)
     {
         if (launchGuard.StartBlockedReason is not null) throw new HostOperationException(launchGuard.StartBlockedReason);
+        if (restartingForUpdate) throw new HostOperationException("The agent is restarting after a helper update; start again in a few seconds.");
         if (launchGuard.Recovery.DueUtc is not null) return; // Bridge reconnect during countdown.
         if (managed is not null)
         {

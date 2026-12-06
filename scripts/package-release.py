@@ -13,7 +13,7 @@ FILES = (
     'TESTING.md', 'TROUBLESHOOTING.md', '.gitignore', 'global.json',
     'Directory.Build.props', 'ScrapMechanic.slnx', '.github/workflows/build.yml',
     'docs/RESEARCH.md', 'docs/amp-key-evidence.json', 'docs/MAINTAINER-REVIEW.md',
-    'docs/CRASH-RECOVERY.md', 'docs/CONSOLE.md', 'docs/SUBMISSION-DRAFT.md', 'docs/VALIDATION.md', 'docs/PACKAGING.md',
+    'docs/CRASH-RECOVERY.md', 'docs/CONSOLE.md', 'docs/UPDATES.md', 'docs/SUBMISSION-DRAFT.md', 'docs/VALIDATION.md', 'docs/PACKAGING.md',
     'amp/manifest.json', 'amp/scrapmechanic.kvp', 'amp/scrapmechanicconfig.json',
     'amp/scrapmechanicmetaconfig.json', 'amp/scrapmechanicports.json',
     'amp/scrapmechanicupdates.json', 'config/agent.example.json',

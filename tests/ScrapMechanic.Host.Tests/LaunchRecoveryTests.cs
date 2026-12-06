@@ -218,6 +218,83 @@ internal static class LaunchRecoveryTests
             await f.Controller.PollAsync();
             Check(f.Platform.Calls.Count(c => c == "launch") == 2 && f.Platform.Minimizes == 2, "crash restart minimized");
         });
+        test("self-update runs only while stopped, and nothing launches until the agent restarts", async () =>
+        {
+            using var f = new Fixture();
+            var copies = 0;
+            f.SelfUpdate = () => { copies++; return "copied"; };
+            Check((await f.Controller.ExecuteAsync("start")).Ok);
+            var refused = await f.Controller.ExecuteAsync("self-update");
+            Check(!refused.Ok && copies == 0 && refused.Status!.State == "Running", "refused while the game runs");
+            Check((await f.Controller.ExecuteAsync("stop")).Ok);
+            var applied = await f.Controller.ExecuteAsync("self-update");
+            Check(applied.Ok && applied.Message.StartsWith("Updating") && copies == 1 && f.Log.Names.Contains("self_update_applied"));
+            var again = await f.Controller.ExecuteAsync("self-update");
+            Check(again.Ok && again.Message.StartsWith("Updating") && copies == 1, "a second ask does not copy again");
+            var start = await f.Controller.ExecuteAsync("start");
+            Check(!start.Ok && f.Platform.Calls.Count(c => c == "launch") == 1, "no launch before the restart");
+            using var current = new Fixture();
+            current.SelfUpdate = () => null;
+            var upToDate = await current.Controller.ExecuteAsync("self-update");
+            Check(upToDate.Ok && upToDate.Message == "Up to date." && (await current.Controller.ExecuteAsync("start")).Ok);
+        });
+        test("self-update copies all release files or none, and ignores an incomplete or same folder", () =>
+        {
+            using var f = new Fixture();
+            var source = Directory.CreateDirectory(Path.Combine(f.Root, "instance")).FullName;
+            var target = Directory.CreateDirectory(Path.Combine(f.Root, "bin")).FullName;
+            foreach (var n in SelfUpdate.Files) { File.WriteAllText(Path.Combine(source, n), "new " + n); File.WriteAllText(Path.Combine(target, n), "old " + n); }
+            Check(SelfUpdate.Differs(source, target) && !SelfUpdate.Differs(source, source));
+            File.Delete(Path.Combine(source, SelfUpdate.Files[2]));
+            Check(!SelfUpdate.Differs(source, target), "an incomplete download is left alone");
+            File.WriteAllText(Path.Combine(source, SelfUpdate.Files[2]), "new " + SelfUpdate.Files[2]);
+            SelfUpdate.Apply(source, target);
+            foreach (var n in SelfUpdate.Files)
+                Check(File.ReadAllText(Path.Combine(target, n)) == "new " + n && File.ReadAllText(Path.Combine(target, n + ".old")) == "old " + n);
+            Check(!SelfUpdate.Differs(source, target));
+            // A second update replaces the first one's .old files.
+            foreach (var n in SelfUpdate.Files) File.WriteAllText(Path.Combine(source, n), "newer " + n);
+            SelfUpdate.Apply(source, target);
+            Check(File.ReadAllText(Path.Combine(target, SelfUpdate.Files[0] + ".old")) == "new " + SelfUpdate.Files[0]);
+            // A source file that vanishes mid-way: nothing in target changes.
+            File.Delete(Path.Combine(source, SelfUpdate.Files[3]));
+            try { SelfUpdate.Apply(source, target); throw new Exception("expected a failure"); } catch (FileNotFoundException) { }
+            foreach (var n in SelfUpdate.Files) Check(File.ReadAllText(Path.Combine(target, n)) == "newer " + n);
+            Check(!Directory.GetFiles(target, "*.new").Any());
+            return Task.CompletedTask;
+        });
+        test("bridge waits for the updated agent before starting; older agents and refusals never block", async () =>
+        {
+            var step = TimeSpan.FromMilliseconds(1);
+            var calls = new List<string>();
+            var restarted = 0;   // status calls answered by the restarting agent: 2 old, 3 missing, then the new one
+            var output = new StringWriter();
+            await Bridge.RunAsync(c =>
+            {
+                calls.Add(c);
+                if (c == "self-update") return Task.FromResult(new Reply(true, "Updating: copied", new("Stopped", null, 1)));
+                if (c == "status" && calls.Count(x => x == "start") == 0)
+                {
+                    restarted++;
+                    if (restarted is > 2 and <= 5) throw new TimeoutException("pipe gone");
+                }
+                return Task.FromResult(new Reply(true, "ok", new(c == "stop" ? "Stopped" : "Running", c == "stop" ? null : 7, 1)));
+            }, new StringReader("stop\n"), output, updateWaitStep: step);
+            var text = output.ToString();
+            Check(text.Contains("SM_HELPER_UPDATING") && text.Contains("SM_HELPER_UPDATED") && calls[0] == "self-update" && calls.Contains("start"));
+            Check(calls.IndexOf("start") > calls.LastIndexOf("status") || calls.Count(x => x == "start") == 1);
+            var old = new StringWriter();
+            var oldCalls = new List<string>();
+            await Bridge.RunAsync(c => { oldCalls.Add(c); return Task.FromResult(c == "self-update"
+                ? new Reply(false, "Unknown command. Use start, stop, status.", new("Stopped", null, 1))
+                : new Reply(true, "ok", new(c == "stop" ? "Stopped" : "Running", c == "stop" ? null : 7, 1))); }, new StringReader("stop\n"), old, updateWaitStep: step);
+            Check(old.ToString().Contains("SM_HELPER_UPDATE_UNSUPPORTED") && oldCalls.SequenceEqual(new[] { "self-update", "start", "stop" }));
+            var busy = new StringWriter();
+            await Bridge.RunAsync(c => Task.FromResult(c == "self-update"
+                ? new Reply(false, "The game is running", new("Running", 7, 1))
+                : new Reply(true, "ok", new(c == "stop" ? "Stopped" : "Running", c == "stop" ? null : 7, 1))), new StringReader("stop\n"), busy, updateWaitStep: step);
+            Check(busy.ToString().Contains("SM_HELPER_UPDATE_SKIPPED") && busy.ToString().Contains("SM_PROCESS_RUNNING"));
+        });
         test("a window that never shows ends the minimize wait without affecting hosting", async () =>
         {
             using var f = new Fixture();

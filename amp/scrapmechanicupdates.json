@@ -1,1 +1,24 @@
-[]
+[
+  {
+    "UpdateStageName": "Helper binaries",
+    "UpdateSourcePlatform": "Windows",
+    "UpdateSource": "FetchURL",
+    "UpdateSourceData": "https://github.com/ptempleton/scrap-mechanic-amp/releases/latest/download/ScrapMechanic-AMP-update.zip",
+    "UpdateSourceArgs": "ScrapMechanic-AMP-update.zip",
+    "UpdateSourceTarget": "{{$FullBaseDir}}",
+    "UnzipUpdateSource": true,
+    "OverwriteExistingFiles": true,
+    "DeleteAfterExtract": true,
+    "SkipOnFailure": false
+  },
+  {
+    "UpdateStageName": "Helper settings manifest",
+    "UpdateSourcePlatform": "Windows",
+    "UpdateSource": "FetchURL",
+    "UpdateSourceData": "https://github.com/ptempleton/scrap-mechanic-amp/releases/latest/download/scrapmechanicconfig.json",
+    "UpdateSourceArgs": "configmanifest.json",
+    "UpdateSourceTarget": "{{$FullInstanceDir}}",
+    "OverwriteExistingFiles": true,
+    "SkipOnFailure": false
+  }
+]

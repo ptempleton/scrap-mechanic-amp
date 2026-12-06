@@ -150,7 +150,9 @@ internal sealed class Fixture : IDisposable
         Backups = new(Platform);
         Controller = NewController(emergency);
     }
+    // review.9 self-update: what the agent's copy step returns (null = up to date); counts calls.
+    public Func<string?>? SelfUpdate { get; set; }
     public HostController NewController(bool emergency = false) => new(Platform, Backups, Log, Guard, () => Settings, () => emergency, Clock,
-        () => BootTime ?? Clock.GetUtcNow().AddDays(-1));
+        () => BootTime ?? Clock.GetUtcNow().AddDays(-1), selfUpdate: () => SelfUpdate?.Invoke());
     public void Dispose() => Directory.Delete(Root, true);
 }

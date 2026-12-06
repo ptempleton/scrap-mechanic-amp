@@ -295,6 +295,22 @@ internal static class LaunchRecoveryTests
                 : new Reply(true, "ok", new(c == "stop" ? "Stopped" : "Running", c == "stop" ? null : 7, 1))), new StringReader("stop\n"), busy, updateWaitStep: step);
             Check(busy.ToString().Contains("SM_HELPER_UPDATE_SKIPPED") && busy.ToString().Contains("SM_PROCESS_RUNNING"));
         });
+        test("bridge keeps polling while stdin blocks like Console.In (review.10)", async () =>
+        {
+            using var reader = new BlockingConsoleReader();
+            var statuses = 0;
+            var output = new StringWriter();
+            var run = Task.Run(() => Bridge.RunAsync(c =>
+            {
+                if (c == "status") Interlocked.Increment(ref statuses);
+                return Task.FromResult(new Reply(true, "ok", new(c == "stop" ? "Stopped" : "Running", c == "stop" ? null : 7, 1)));
+            }, reader, output, pollInterval: TimeSpan.FromMilliseconds(20)));
+            await Task.Delay(400);
+            var seen = Volatile.Read(ref statuses);
+            reader.Send("stop");
+            var code = await run.WaitAsync(TimeSpan.FromSeconds(5));
+            Check(seen >= 5 && code == 0, $"status polls while stdin was idle: {seen}");
+        });
         test("a window that never shows ends the minimize wait without affecting hosting", async () =>
         {
             using var f = new Fixture();
@@ -306,4 +322,14 @@ internal static class LaunchRecoveryTests
             Check(status.Ok && status.Status!.State == "Running" && f.Log.Names.Contains("minimize_skipped"));
         });
     }
+}
+
+// Like Console.In (a synchronized reader): ReadLineAsync blocks the caller until a line arrives.
+internal sealed class BlockingConsoleReader : TextReader
+{
+    private readonly System.Collections.Concurrent.BlockingCollection<string?> lines = new();
+    public void Send(string? line) => lines.Add(line);
+    public override string? ReadLine() => lines.Take();
+    public override Task<string?> ReadLineAsync() => Task.FromResult(ReadLine());
+    protected override void Dispose(bool disposing) { if (disposing) lines.Dispose(); base.Dispose(disposing); }
 }

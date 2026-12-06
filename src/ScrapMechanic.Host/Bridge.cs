@@ -38,7 +38,11 @@ public static class Bridge
         await Feed(gameGone: Waiting(started.Status));
         await output.FlushAsync();
         var interval = pollInterval ?? TimeSpan.FromSeconds(2);
-        var line = input.ReadLineAsync();
+        // Console.In's ReadLineAsync is synchronous (it blocks until AMP sends a line), which froze the 2 s status and
+        // game-log loop after the first poll (live 2026-12-05: console stopped after "Opening save file", AMP showed 0
+        // players). Read stdin on a worker thread instead.
+        Task<string?> ReadLine() => Task.Run(() => input.ReadLineAsync());
+        var line = ReadLine();
         while (true)
         {
             var tick = Task.Delay(interval);
@@ -52,7 +56,7 @@ public static class Bridge
                     return 3;
                 }
                 command = command.Trim();
-                if (command.Length == 0) { line = input.ReadLineAsync(); continue; }
+                if (command.Length == 0) { line = ReadLine(); continue; }
                 var response = await send(command);
                 Print(response);
                 if (command == "stop" && response.Ok)
@@ -64,7 +68,7 @@ public static class Bridge
                 await output.FlushAsync();
                 // Failed stop stays alive for inspection/retry. Persistent interlock also prevents
                 // relaunch if AMP later times out and kills this bridge.
-                line = input.ReadLineAsync();
+                line = ReadLine();
             }
             else
             {

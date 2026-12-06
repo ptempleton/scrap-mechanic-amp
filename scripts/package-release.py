@@ -19,7 +19,7 @@ FILES = (
     'amp/scrapmechanicupdates.json', 'config/agent.example.json',
     'config/client.example.json', 'config/host-settings.example.json',
     'scripts/Build.ps1', 'scripts/Test.ps1', 'scripts/Install-Template.ps1',
-    'scripts/Install-Host.ps1', 'scripts/Remove-Host.ps1', 'scripts/Package.ps1',
+    'scripts/Install-Host.ps1', 'scripts/Update-Host.ps1', 'scripts/Remove-Host.ps1', 'scripts/Package.ps1',
     'scripts/validate-template.py', 'scripts/package-release.py',
 )
 BINARIES = (

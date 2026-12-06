@@ -285,9 +285,24 @@ then replace both binary directories with the same build. The installer refuses
 to overwrite an existing setup. Never end the agent task while its game is
 running: Windows task/process-tree behavior must not be used as a shutdown method.
 
-For a framework-dependent installation made from this project (including the
-native EXE installation with .NET 10 already installed), update from the portable
-review ZIP as follows:
+**One command (review.8 and later releases):** extract the new release ZIP, open an
+administrator PowerShell in the extracted folder on the host and run:
+
+```powershell
+.\scripts\Update-Host.ps1
+```
+
+It asks for your AMP login, checks the release files against
+`PACKAGE-MANIFEST.json`, stops the game through AMP (normal graceful stop and
+stopped backup), stops the AMP instance and agent task, saves the current files to
+`C:\ScrapMechanicHost\update-backups\<time>`, installs the binaries in both
+directories and then the AMP manifest and template copy, and starts everything again
+(the game only if it was running). If a step after the copy fails, it puts the old
+files back. Use `-NoStart` to leave the game stopped, `-WhatIf` to see what it would
+do. It records the installed release in `C:\ScrapMechanicHost\installed-version.txt`.
+
+The manual steps it automates, for a framework-dependent installation made from this
+project (including the native EXE installation with .NET 10 already installed):
 
 1. Verify the release ZIP checksum and extract it into a new directory.
 2. Use AMP Stop and confirm successful game exit and its stopped backup. If a

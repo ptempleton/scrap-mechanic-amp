@@ -58,7 +58,9 @@ and prints `SM_GAMELOG_UNAVAILABLE`.
 
 ## Upgrading from review.7
 
-Same order as below: stop the instance, update the binaries in both binary
+Easiest: run `.\scripts\Update-Host.ps1` from the extracted release in an
+administrator PowerShell on the host ([INSTALL.md](../INSTALL.md#removal-and-updates)).
+It does all of this in the right order. By hand, same order as below: stop the instance, update the binaries in both binary
 directories, then replace `configmanifest.json` (and the ADS template copy) with the
 release's `amp\scrapmechanicconfig.json`. **Start the game minimized** then appears
 in AMP's settings, on by default. Review.7 binaries reject the new `StartMinimized`

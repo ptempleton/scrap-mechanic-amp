@@ -278,7 +278,7 @@ any data you need. Do not delete Steam or AppData game folders as part of remova
 
 For review.4 crash recovery, also follow the settings migration and rollback notes
 in [docs/CRASH-RECOVERY.md](docs/CRASH-RECOVERY.md). For review.6 and later (game log in the
-console, player joins and leaves, Steam names), also follow [docs/CONSOLE.md](docs/CONSOLE.md).
+console, player joins and leaves, Steam names, starting minimized), also follow [docs/CONSOLE.md](docs/CONSOLE.md).
 
 For updates, stop the game and agent first, preserve configuration/state/backups,
 then replace both binary directories with the same build. The installer refuses

@@ -22,7 +22,7 @@ class TemplateTests(unittest.TestCase):
         self.temp.cleanup()
 
     def test_template(self):
-        self.assertEqual(validator.validate(self.root), (44, 22))
+        self.assertEqual(validator.validate(self.root), (44, 23))
 
     def test_player_markers_match_join_leave_regex(self):
         import re

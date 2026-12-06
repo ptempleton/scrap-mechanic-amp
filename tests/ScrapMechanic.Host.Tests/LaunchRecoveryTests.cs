@@ -181,5 +181,52 @@ internal static class LaunchRecoveryTests
             using var clean = new Fixture();
             Check((await clean.Controller.ExecuteAsync("start")).Ok && !clean.Log.Names.Contains("crash_reporter_closed"));
         });
+        test("StartMinimized minimizes the game window once it shows, then leaves it to the operator", async () =>
+        {
+            using var f = new Fixture();
+            Check(f.Settings.StartMinimized);
+            f.Platform.WindowShown = false;                       // still loading: no window yet
+            Check((await f.Controller.ExecuteAsync("start")).Ok && f.Platform.Minimizes == 0);
+            await f.Controller.PollAsync();
+            Check(f.Platform.Minimizes == 0);
+            f.Platform.WindowShown = true;
+            await f.Controller.PollAsync();
+            Check(f.Platform.Minimizes == 1 && f.Log.Names.Contains("game_minimized"));
+            f.Platform.Iconic = false;                            // the game re-showed its window while loading
+            await f.Controller.PollAsync();
+            Check(f.Platform.Minimizes == 2);
+            f.Clock.Advance(TimeSpan.FromSeconds(31));
+            f.Platform.Iconic = false;                            // operator restored it later: left alone
+            await f.Controller.PollAsync();
+            await f.Controller.PollAsync();
+            Check(f.Platform.Minimizes == 2);
+            Check((await f.Controller.ExecuteAsync("restart")).Ok && f.Platform.Minimizes == 3, "a restart minimizes again");
+        });
+        test("StartMinimized off never touches the window; a crash restart minimizes when on", async () =>
+        {
+            using var off = new Fixture();
+            off.Settings = off.Settings with { StartMinimized = false };
+            Check((await off.Controller.ExecuteAsync("start")).Ok);
+            await off.Controller.PollAsync();
+            Check(off.Platform.Minimizes == 0);
+            using var f = new Fixture();
+            f.Settings = f.Settings with { AutoRestartOnCrash = true, CrashRestartDelaySeconds = 300, CrashRestartWindowSeconds = 3600 };
+            Check((await f.Controller.ExecuteAsync("start")).Ok && f.Platform.Minimizes == 1);
+            f.Platform.Games.Clear();
+            await f.Controller.ExecuteAsync("status");
+            f.Clock.Advance(TimeSpan.FromSeconds(301));
+            await f.Controller.PollAsync();
+            Check(f.Platform.Calls.Count(c => c == "launch") == 2 && f.Platform.Minimizes == 2, "crash restart minimized");
+        });
+        test("a window that never shows ends the minimize wait without affecting hosting", async () =>
+        {
+            using var f = new Fixture();
+            f.Platform.WindowShown = false;
+            Check((await f.Controller.ExecuteAsync("start")).Ok);
+            f.Clock.Advance(TimeSpan.FromMinutes(6));
+            await f.Controller.PollAsync();
+            var status = await f.Controller.ExecuteAsync("status");
+            Check(status.Ok && status.Status!.State == "Running" && f.Log.Names.Contains("minimize_skipped"));
+        });
     }
 }

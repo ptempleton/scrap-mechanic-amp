@@ -234,5 +234,18 @@
       "False": "false",
       "True": "true"
     }
+  },
+  {
+    "DisplayName": "Start the game minimized",
+    "Category": "Scrap Mechanic",
+    "Description": "After every start, restart or crash restart, minimize the game window as soon as it appears (without taking focus). The game keeps hosting; restore it from the taskbar to watch it.",
+    "FieldName": "StartMinimized",
+    "InputType": "checkbox",
+    "ParamFieldName": "StartMinimized",
+    "DefaultValue": "true",
+    "EnumValues": {
+      "False": "false",
+      "True": "true"
+    }
   }
 ]

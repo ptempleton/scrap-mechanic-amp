@@ -15,7 +15,12 @@ public interface IGamePlatform
     // Closes BugSplat crash reporters (BsSndRpt.exe/BsSndRpt64.exe) left by an earlier game
     // crash, only in this session and only from the game install directory. Returns the count.
     int CloseCrashReporters(GameSettings settings);
+    // Minimizes the verified game's main window without activating it (StartMinimized). Never focuses,
+    // closes or resizes anything else.
+    WindowMinimize MinimizeWindow(GameProcess process);
 }
+
+public enum WindowMinimize { NoWindow, Minimized, AlreadyMinimized }
 
 public interface IEventSink
 {

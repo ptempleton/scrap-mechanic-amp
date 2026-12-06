@@ -1,7 +1,7 @@
 # Game log in the AMP console and player tracking
 
 Available from **0.1.0-review.6**. On by default. Steam name lookup was added in
-**0.1.0-review.7**.
+**0.1.0-review.7**, and starting the game minimized in **0.1.0-review.8**.
 
 Scrap Mechanic writes nothing to standard output, so before this AMP's console only
 showed helper status lines and AMP's user list was always empty. The bridge now
@@ -41,6 +41,28 @@ follows the game's own log and feeds AMP from it.
 The bridge reads `host-settings.json` from the folder holding `client.json` only for
 these four settings. If that file is missing or invalid, the bridge runs as before
 and prints `SM_GAMELOG_UNAVAILABLE`.
+
+## Start the game minimized (review.8)
+
+- With **Start the game minimized** on (the default), the agent minimizes the game
+  window as soon as it appears after every launch it makes: Start, Restart and crash
+  recovery. It uses "minimize without activating", so it never takes focus from what
+  you are doing on that desktop.
+- The game keeps hosting while minimized. Restore it from the taskbar to watch it.
+- The agent keeps the window minimized for 30 seconds after first minimizing it, in
+  case the game shows it again while loading, then leaves it alone. If no window
+  appears within 5 minutes it gives up (`minimize_skipped` in the agent log).
+- A minimize failure is logged (`minimize_failed`) and never affects starting,
+  stopping or crash recovery. A game started by hand, outside the agent, is not
+  touched.
+
+## Upgrading from review.7
+
+Same order as below: stop the instance, update the binaries in both binary
+directories, then replace `configmanifest.json` (and the ADS template copy) with the
+release's `amp\scrapmechanicconfig.json`. **Start the game minimized** then appears
+in AMP's settings, on by default. Review.7 binaries reject the new `StartMinimized`
+field; to roll back, remove it from `host-settings.json` before starting review.7.
 
 ## Upgrading from review.6
 

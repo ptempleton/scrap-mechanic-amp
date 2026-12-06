@@ -16,6 +16,12 @@ public sealed class HostController(IGamePlatform platform, IBackupStore backups,
     private bool stopRequested;
     private bool recoveryArmed;
     private bool recovering;
+    // StartMinimized: minimize the window until this time; after the first minimize only a short watch
+    // remains (the game may re-show its window while it finishes loading).
+    private DateTimeOffset? minimizeUntil;
+    private bool minimizedThisLaunch;
+    private static readonly TimeSpan MinimizeWaitForWindow = TimeSpan.FromMinutes(5);
+    private static readonly TimeSpan MinimizeWatchAfter = TimeSpan.FromSeconds(30);
 
     public async Task<Reply> ExecuteAsync(string command)
     {
@@ -91,6 +97,7 @@ public sealed class HostController(IGamePlatform platform, IBackupStore backups,
         {
             ResolveAfterReboot();
             Reconcile();
+            KeepMinimized();
             if (launchGuard.Recovery.DueUtc is { } due && time.GetUtcNow() >= due)
                 await Recover();
             else RetryUnresolvedLaunch();
@@ -155,6 +162,36 @@ public sealed class HostController(IGamePlatform platform, IBackupStore backups,
             recoveryArmed = !launchGuard.Pending && launchGuard.StartBlockedReason is null;
             log.Write("process_observed", "Attached to the unique matching process in this user session. Readiness is unverified.", candidate);
         }
+    }
+
+    // StartMinimized: once the launched game's window shows, minimize it (without focus). Watched for a
+    // short while after, then left alone so an operator can restore it. Failures never affect hosting.
+    private void KeepMinimized()
+    {
+        if (minimizeUntil is not { } until) return;
+        if (time.GetUtcNow() >= until)
+        {
+            if (!minimizedThisLaunch) log.Write("minimize_skipped", "The game window did not appear in time to minimize it.");
+            minimizeUntil = null;
+            return;
+        }
+        if (managed is null) return;
+        WindowMinimize result;
+        try { result = platform.MinimizeWindow(managed); }
+        catch (Exception ex)
+        {
+            log.Write("minimize_failed", "Could not minimize the game window; hosting is unaffected.", new { error = ex.Message });
+            minimizeUntil = null;
+            return;
+        }
+        if (result != WindowMinimize.Minimized) return;
+        if (!minimizedThisLaunch)
+        {
+            minimizedThisLaunch = true;
+            var watchEnd = time.GetUtcNow() + MinimizeWatchAfter;
+            if (watchEnd < until) minimizeUntil = watchEnd;
+        }
+        log.Write("game_minimized", "Minimized the game window (StartMinimized).", managed);
     }
 
     // A restart of Windows ends any Steam launch that was still queued, so a lock older than the
@@ -233,6 +270,8 @@ public sealed class HostController(IGamePlatform platform, IBackupStore backups,
         launchGuard.ActiveSettings = settings;
         launchGuard.MarkPending(time.GetUtcNow()); // Survives an agent crash or a delayed Steam launch.
         log.Write("start_requested", "Requesting Steam game startup.", new { settings.LaunchMode });
+        minimizeUntil = settings.StartMinimized ? time.GetUtcNow() + MinimizeWaitForWindow : null;
+        minimizedThisLaunch = false;
         launch();
         await ObserveStable(settings);
     }
@@ -245,6 +284,7 @@ public sealed class HostController(IGamePlatform platform, IBackupStore backups,
         while (time.GetUtcNow() < deadline)
         {
             Reconcile();
+            KeepMinimized();
             if (managed is not null)
             {
                 if (managed != last) { last = managed; stableSince = time.GetUtcNow(); }

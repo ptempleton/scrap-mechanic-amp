@@ -20,5 +20,6 @@
   "ConsoleGameLog": true,
   "ConsoleLogHideRegex": "Skip sending unreliable network data|load player dummy|event=(junction_trace|ramp_trace|link_move|link_idle|pump_idle|cell_acquire|cell_release|wait_cell|heartbeat|off_heartbeat|bridge|junction_enter|station_list|station_dir|ramp_fillers|ramp_filler_orphan_removed|ramp_limit|ramp_chain|vault_item)\\b",
   "PlayerNames": "",
-  "SteamNameLookup": true
+  "SteamNameLookup": true,
+  "StartMinimized": true
 }

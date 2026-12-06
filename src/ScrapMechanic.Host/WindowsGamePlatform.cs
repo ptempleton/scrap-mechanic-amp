@@ -151,6 +151,21 @@ public sealed class WindowsGamePlatform : IGamePlatform
         return closed;
     }
 
+    public WindowMinimize MinimizeWindow(GameProcess target)
+    {
+        using var process = OpenVerified(target);
+        if (process is null) return WindowMinimize.NoWindow;
+        process.Refresh();
+        var window = process.MainWindowHandle;
+        if (window == IntPtr.Zero) return WindowMinimize.NoWindow;
+        _ = GetWindowThreadProcessId(window, out var owner);
+        if (owner != target.Id || !IsWindowVisible(window)) return WindowMinimize.NoWindow;
+        if (IsIconic(window)) return WindowMinimize.AlreadyMinimized;
+        // Async: never waits on the game's (possibly busy) window thread. SW_SHOWMINNOACTIVE = 7.
+        ShowWindowAsync(window, 7);
+        return WindowMinimize.Minimized;
+    }
+
     private static Process? OpenVerified(GameProcess target)
     {
         Process? process = null;
@@ -173,6 +188,15 @@ public sealed class WindowsGamePlatform : IGamePlatform
     [DllImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool PostMessage(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool ShowWindowAsync(IntPtr window, int command);
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool IsIconic(IntPtr window);
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool IsWindowVisible(IntPtr window);
     [DllImport("user32.dll")]
     private static extern uint GetWindowThreadProcessId(IntPtr window, out uint processId);
 }

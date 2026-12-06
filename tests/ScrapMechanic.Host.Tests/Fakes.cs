@@ -25,7 +25,7 @@ internal sealed class FakePlatform : IGamePlatform
             Calls.Add("launch");
             if (Reporters > 0) LaunchedWithReporter = true;
             if (LaunchThrows) throw new IOException("Launch result is uncertain");
-            if (LaunchAppears) Games.Add(new(nextId++, nextId, settings.GameExecutable, 1));
+            if (LaunchAppears) { Games.Add(new(nextId++, nextId, settings.GameExecutable, 1)); Iconic = false; }
         };
     }
     public bool IsAlive(GameProcess process) => Games.Contains(process);
@@ -38,6 +38,16 @@ internal sealed class FakePlatform : IGamePlatform
     }
     public void EmergencyKill(GameProcess process) { Calls.Add("kill"); Games.Remove(process); }
     public int CloseCrashReporters(GameSettings settings) { var count = Reporters; Reporters = 0; return count; }
+    public bool WindowShown = true;    // the game's main window exists and is visible
+    public bool Iconic;                // minimized
+    public int Minimizes;
+    public WindowMinimize MinimizeWindow(GameProcess process)
+    {
+        if (!Games.Contains(process) || !WindowShown) return WindowMinimize.NoWindow;
+        if (Iconic) return WindowMinimize.AlreadyMinimized;
+        Iconic = true; Minimizes++;
+        return WindowMinimize.Minimized;
+    }
 }
 
 internal sealed class FakeBackup(FakePlatform platform) : IBackupStore

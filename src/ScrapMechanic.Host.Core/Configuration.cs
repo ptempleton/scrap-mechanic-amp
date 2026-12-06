@@ -33,6 +33,9 @@ public sealed record GameSettings
     // SteamNameLookup is on, else (or if Steam can't be reached) their Steam ID.
     public string PlayerNames { get; init; } = "";
     public bool SteamNameLookup { get; init; } = true;
+    // Minimize the game window once it appears after every launch by the agent (Start, Restart, crash
+    // recovery). The game keeps running; restore it from the taskbar to watch it.
+    public bool StartMinimized { get; init; } = true;
 
     public const string DefaultHideRegex =
         @"Skip sending unreliable network data|load player dummy|event=(junction_trace|ramp_trace|link_move|link_idle|pump_idle|cell_acquire|cell_release|wait_cell|heartbeat|off_heartbeat|bridge|junction_enter|station_list|station_dir|ramp_fillers|ramp_filler_orphan_removed|ramp_limit|ramp_chain|vault_item)\b";
